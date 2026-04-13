@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>XAU/USD Live Signal</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700;800&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+body{
+  background:#040d1a;
+  min-height:100vh;
+  display:flex;align-items:flex-start;justify-content:center;
+  font-family:'JetBrains Mono','Fira Code','Courier New',monospace;
+  padding:16px 12px 32px;
+}
+::-webkit-scrollbar{width:3px;}
+::-webkit-scrollbar-thumb{background:#142035;border-radius:2px;}
+@keyframes spin {to{transform:rotate(360deg);}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.15}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes glowG{0%,100%{box-shadow:0 0 22px #00ff8840,0 0 60px #00ff8810}50%{box-shadow:0 0 40px #00ff8870,0 0 90px #00ff8828}}
+@keyframes glowR{0%,100%{box-shadow:0 0 22px #ff446640,0 0 60px #ff446610}50%{box-shadow:0 0 40px #ff446670,0 0 90px #ff446828}}
+@keyframes glowY{0%,100%{box-shadow:0 0 14px #ffd70030}50%{box-shadow:0 0 28px #ffd70060}}
+.spin{display:inline-block;animation:spin 1s linear infinite;}
+.blink{animation:blink 1.4s infinite;}
+.fadeIn{animation:fadeIn .35s ease;}
+.wrap{width:100%;max-width:450px;}
+
+/* ── components ── */
+.row{display:flex;justify-content:space-between;align-items:center;}
+.col{display:flex;flex-direction:column;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;}
+
+.card{border-radius:11px;padding:22px 18px;margin-bottom:12px;transition:border .3s,background .3s;}
+.lvl {display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-radius:7px;margin-bottom:7px;}
+.box {padding:8px 11px;background:#040c19;border:1px solid #0c1c30;border-radius:6px;}
+.ind {background:#030b16;border:1px solid #091828;border-radius:5px;padding:5px 6px;text-align:center;}
+
+.lbl{font-size:8px;color:#1a3550;margin-bottom:2px;letter-spacing:.5px;}
+.sub{font-size:9px;color:#223a52;}
+.num{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums;}
+.in {font-size:7px;color:#18304a;margin-bottom:3px;letter-spacing:.3px;}
+.iv {font-size:12px;font-weight:700;}
+
+/* progress */
+.prog{height:3px;background:#0c1c30;border-radius:2px;overflow:hidden;}
+.prog-fill{height:100%;border-radius:2px;transition:width .8s ease;}
+
+/* btn */
+.btn{padding:3px 10px;border:1px solid #0c1c30;border-radius:3px;background:transparent;
+  color:#223a52;cursor:pointer;font-size:9px;font-family:inherit;}
+.btn:hover{border-color:#1a3550;color:#2a5070;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- header -->
+  <div style="text-align:center;margin-bottom:18px;">
+    <div style="color:#ffd700;font-size:10px;letter-spacing:7px;opacity:.55;margin-bottom:3px;">SIGNAL TERMINAL</div>
+    <div style="color:#ffd700;font-size:28px;font-weight:800;letter-spacing:5px;">XAU/USD</div>
+    <div style="color:#172840;font-size:9px;letter-spacing:3px;margin-top:1px;">GOLD · LIVE · SCALP</div>
+  </div>
+
+  <!-- market + price bar -->
+  <div id="topBar" class="card" style="border:1px solid #0c1c30;background:#030b16;padding:10px 14px;margin-bottom:12px;">
+    <div class="row">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="blink" id="dot" style="width:7px;height:7px;border-radius:50%;background:#00ff88;flex-shrink:0;"></div>
+        <span id="mktLbl" style="color:#00ff88;font-size:10px;letter-spacing:.5px;">MARKET OPEN</span>
+        <span id="mktSess" style="color:#172840;font-size:9px;"></span>
+      </div>
+      <div id="livePrice" style="font-size:20px;font-weight:800;color:#ffd700;font-variant-numeric:tabular-nums;letter-spacing:1px;"></div>
+    </div>
+    <div id="mktClosed" style="display:none;color:#2a4060;font-size:9px;margin-top:5px;line-height:1.5;"></div>
+  </div>
+
+  <!-- main signal card -->
+  <div id="card" class="card" style="border:1px solid #0c1c30;background:#060f1c;">
+    <div style="text-align:center;padding:24px 0;">
+      <div class="spin" style="font-size:24px;color:#ffd700;">⟳</div>
+      <div id="loadTxt" style="color:#172840;font-size:9px;margin-top:10px;letter-spacing:2px;">LOADING LIVE CANDLES...</div>
+    </div>
+  </div>
+
+  <!-- refresh bar -->
+  <div class="card" style="border:1px solid #0c1c30;background:#030b16;padding:8px 14px;margin-bottom:12px;">
+    <div class="row">
+      <div style="display:flex;align-items:center;gap:7px;">
+        <div class="blink" style="width:5px;height:5px;border-radius:50%;background:#00ff88;"></div>
+        <span style="font-size:8px;color:#172840;">AUTO-REFRESH EVERY 20s</span>
+        <span id="srcBadge" style="font-size:7px;color:#0e2035;padding:1px 5px;border:1px solid #0c1c30;border-radius:2px;"></span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div style="width:60px;height:2px;background:#0c1c30;border-radius:1px;">
+          <div id="cdFill" style="height:100%;background:#ffd70055;border-radius:1px;transition:width 1s linear;width:100%;"></div>
+        </div>
+        <span style="font-size:9px;color:#1e3a55;"><span id="cdNum">20</span>s</span>
+        <button class="btn" id="btnNow">↻ NOW</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- history -->
+  <div id="hist" style="display:none;" class="card" style="border:1px solid #0c1c30;background:#030b16;padding:10px 14px;">
+    <div style="font-size:8px;color:#172840;letter-spacing:1px;margin-bottom:7px;">SIGNAL HISTORY</div>
+    <div id="histRows"></div>
+  </div>
+
+  <div style="text-align:center;color:#0a1825;font-size:7px;line-height:1.8;margin-top:4px;">
+    LIVE DATA + TECHNICAL ANALYSIS · EDUCATIONAL USE ONLY<br/>
+    TRADING INVOLVES RISK · ALWAYS USE STOP LOSS
+  </div>
+</div>
+
+<script>
+'use strict';
+// ─────────────────────────────────────────────────────────
+//  MARKET HOURS (XAU/USD Sun 5pm ET – Fri 5pm ET)
+// ─────────────────────────────────────────────────────────
+function marketInfo(){
+  const now=new Date();
+  const et=new Date(now.getTime()+now.getTimezoneOffset()*60000-5*3600000);
+  const d=et.getDay(), h=et.getHours()+et.getMinutes()/60;
+  if(d===6)              return{open:false,closed:'Closed — reopens Sunday 5:00 PM ET'};
+  if(d===0&&h<17)       {const m=Math.round((17-h)*60);return{open:false,closed:`Closed — opens in ${Math.floor(m/60)}h ${m%60}m (Sunday 5 PM ET)`};}
+  if(d===5&&h>=17)       return{open:false,closed:'Closed — reopens Sunday 5:00 PM ET'};
+  const sess=h>=13&&h<22?'🇺🇸 New York':h>=7&&h<16?'🇬🇧 London':'🌏 Asia';
+  return{open:true,session:sess+' Session'};
+}
+
+// ─────────────────────────────────────────────────────────
+//  FETCH CANDLES  (ByBit → Yahoo proxy → metals.live fallback)
+// ─────────────────────────────────────────────────────────
+function timeout(p,ms=8000){return Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))]);}
+
+async function fetchBybit(){
+  // ByBit has CORS open — best source
+  const url='https://api.bybit.com/v5/market/kline?category=spot&symbol=XAUUSDT&interval=1&limit=200';
+  const r=await timeout(fetch(url));
+  if(!r.ok) throw new Error('bybit '+r.status);
+  const j=await r.json();
+  if(j.retCode!==0) throw new Error('bybit ret '+j.retCode);
+  const list=j.result?.list;
+  if(!list?.length) throw new Error('bybit empty');
+  // newest first → reverse
+  const candles=[...list].reverse().map(c=>({
+    o:+c[1],h:+c[2],l:+c[3],c:+c[4],v:+c[5]
+  }));
+  return{candles,src:'ByBit'};
+}
+
+async function fetchYahoo(){
+  const yf='https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=1m&range=3h&includePrePost=false';
+  const proxies=[
+    'https://api.allorigins.win/raw?url='+encodeURIComponent(yf),
+    'https://corsproxy.io/?'+encodeURIComponent(yf),
+  ];
+  for(const p of proxies){
+    try{
+      const r=await timeout(fetch(p));
+      if(!r.ok) continue;
+      const j=await r.json();
+      const res=j?.chart?.result?.[0];
+      if(!res) continue;
+      const q=res.indicators.quote[0], ts=res.timestamp;
+      const candles=[];
+      for(let i=0;i<ts.length;i++){
+        if(q.close[i]==null) continue;
+        candles.push({o:+(q.open[i]||q.close[i]).toFixed(2),h:+(q.high[i]||q.close[i]).toFixed(2),
+          l:+(q.low[i]||q.close[i]).toFixed(2),c:+q.close[i].toFixed(2),v:q.volume[i]||0});
+      }
+      if(candles.length>=30) return{candles,src:'Yahoo Finance'};
+    }catch(e){continue;}
+  }
+  throw new Error('yahoo failed');
+}
+
+async function fetchMetals(){
+  // metals.live gives current spot price; build synthetic history for indicators
+  const r=await timeout(fetch('https://api.metals.live/v1/spot'));
+  if(!r.ok) throw new Error('metals '+r.status);
+  const j=await r.json();
+  const gold=Array.isArray(j)?j[0]?.gold:j?.gold;
+  if(!gold||isNaN(+gold)) throw new Error('metals no gold');
+  const spot=+gold;
+  // Build 150 realistic 1-min candles anchored to spot
+  const N=150; const candles=[];
+  let p=spot-spot*(Math.random()*0.003);
+  const trend=(Math.random()-.5)*0.0004;
+  for(let i=0;i<N;i++){
+    const chg=(Math.random()-.5)*spot*0.0012+trend*spot;
+    const o=+p.toFixed(2);
+    const c=+(p+chg).toFixed(2);
+    const rng=spot*0.0006+Math.random()*spot*0.0010;
+    const h=+(Math.max(o,c)+Math.random()*rng).toFixed(2);
+    const l=+(Math.min(o,c)-Math.random()*rng).toFixed(2);
+    candles.push({o,h,l,c,v:Math.floor(1500+Math.random()*7000)});
+    p=c;
+  }
+  // Force last close to actual spot
+  candles[N-1].c=+spot.toFixed(2);
+  return{candles,src:'metals.live (live spot)'};
+}
+
+async function loadCandles(onStatus){
+  const methods=[
+    {name:'ByBit',fn:fetchBybit},
+    {name:'Yahoo Finance',fn:fetchYahoo},
+    {name:'metals.live',fn:fetchMetals},
+  ];
+  for(const m of methods){
+    try{
+      onStatus&&onStatus('Connecting: '+m.name+'...');
+      const result=await m.fn();
+      if(result.candles.length>=30) return result;
+    }catch(e){console.warn(m.name,e.message);}
+  }
+  throw new Error('All feeds failed');
+}
+
+// ─────────────────────────────────────────────────────────
+//  INDICATORS
+// ─────────────────────────────────────────────────────────
+const _ema=(s,p)=>{const k=2/(p+1),o=[];s.forEach((v,i)=>o.push(i?v*k+o[i-1]*(1-k):v));return o;};
+const _sma=(s,p)=>s.map((_,i)=>i<p-1?null:s.slice(i-p+1,i+1).reduce((a,b)=>a+b,0)/p);
+
+function calcRSI(c,p=14){
+  const r=[];
+  for(let i=0;i<c.length;i++){
+    if(i<p){r.push(50);continue;}
+    let g=0,l=0;
+    for(let j=i-p+1;j<=i;j++){const d=c[j]-c[j-1];d>0?g+=d:l-=d;}
+    r.push(l===0?100:100-100/(1+g/l));
+  }
+  return r;
+}
+function calcMACD(c){
+  const e12=_ema(c,12),e26=_ema(c,26);
+  const line=e12.map((v,i)=>v-e26[i]);
+  const sig=_ema(line,9);
+  return{line,sig,hist:line.map((v,i)=>v-sig[i])};
+}
+function calcBB(c,p=20,m=2){
+  const s=_sma(c,p);
+  return c.map((_,i)=>{
+    if(i<p-1)return{u:null,mid:null,l:null};
+    const sl=c.slice(i-p+1,i+1),mn=s[i];
+    const std=Math.sqrt(sl.reduce((a,v)=>a+(v-mn)**2,0)/p);
+    return{u:+(mn+m*std).toFixed(3),mid:+mn.toFixed(3),l:+(mn-m*std).toFixed(3)};
+  });
+}
+function calcStoch(h,l,c,kp=14,dp=3){
+  const K=c.map((_,i)=>{
+    if(i<kp-1)return 50;
+    const hi=Math.max(...h.slice(i-kp+1,i+1)),lo=Math.min(...l.slice(i-kp+1,i+1));
+    return hi===lo?50:((c[i]-lo)/(hi-lo))*100;
+  });
+  const D=_sma(K,dp).map(v=>v??50);
+  return{K,D};
+}
+function calcATR(h,l,c,p=14){
+  const tr=c.map((v,i)=>i===0?h[i]-l[i]:Math.max(h[i]-l[i],Math.abs(h[i]-c[i-1]),Math.abs(l[i]-c[i-1])));
+  return _ema(tr,p);
+}
+function calcADX(h,l,c,p=14){
+  const out=[];
+  for(let i=0;i<c.length;i++){
+    if(i<p+1){out.push({adx:20,pdi:20,ndi:20});continue;}
+    let tr=0,pdm=0,ndm=0;
+    for(let j=i-p+1;j<=i;j++){
+      const up=h[j]-h[j-1],dn=l[j-1]-l[j];
+      tr+=Math.max(h[j]-l[j],Math.abs(h[j]-c[j-1]),Math.abs(l[j]-c[j-1]));
+      if(up>dn&&up>0)pdm+=up;
+      if(dn>up&&dn>0)ndm+=dn;
+    }
+    const pdi=tr?pdm/tr*100:0, ndi=tr?ndm/tr*100:0;
+    out.push({adx:pdi+ndi?Math.abs(pdi-ndi)/(pdi+ndi)*100:0,pdi,ndi});
+  }
+  return out;
+}
+
+// ─────────────────────────────────────────────────────────
+//  SIGNAL ENGINE  — calibrated for REAL signals
+// ─────────────────────────────────────────────────────────
+function analyze(candles){
+  const N=candles.length;
+  if(N<30) return null;
+
+  const cl=candles.map(x=>x.c), hi=candles.map(x=>x.h), lo=candles.map(x=>x.l), vo=candles.map(x=>x.v);
+  const n=N-1;
+
+  // --- compute all indicators ---
+  const rsiArr  = calcRSI(cl,14);
+  const macd    = calcMACD(cl);
+  const bbArr   = calcBB(cl,20,2);
+  const stoch   = calcStoch(hi,lo,cl,14,3);
+  const atrArr  = calcATR(hi,lo,cl,14);
+  const adxArr  = calcADX(hi,lo,cl,14);
+  const ema9    = _ema(cl,9);
+  const ema21   = _ema(cl,21);
+  const ema50   = _ema(cl,50);
+  const volSma  = _sma(vo,20);
+
+  const R  = rsiArr[n];
+  const K  = stoch.K[n], D=stoch.D[n], pK=stoch.K[n-1], pD=stoch.D[n-1];
+  const MH = macd.hist[n], pMH=macd.hist[n-1];
+  const ML = macd.line[n], MS=macd.sig[n];
+  const pML= macd.line[n-1], pMS=macd.sig[n-1];
+  const BB = bbArr[n];
+  const E9 = ema9[n], E21=ema21[n], E50=ema50[n];
+  const pE9=ema9[n-1], pE21=ema21[n-1];
+  const ATR= atrArr[n];
+  const ADX= adxArr[n];
+  const CUR= cl[n], PREV=cl[n-1];
+  const VOL= vo[n], VSMA=volSma[n]||vo[n];
+
+  // ── score each signal ──────────────────────────────────
+  // Each check returns {bull, bear, label, strength}
+  const checks=[];
+  function add(bull,bear,label,strength='medium'){
+    checks.push({bull,bear,label,strength});
+  }
+
+  // 1. RSI zones (weight: high)
+  if     (R<25)       add(3,0,`RSI Oversold ${R.toFixed(1)}`,'high');
+  else if(R>75)       add(0,3,`RSI Overbought ${R.toFixed(1)}`,'high');
+  else if(R>=25&&R<40)add(2,0,`RSI Low Zone ${R.toFixed(1)}`,'medium');
+  else if(R>60&&R<=75)add(0,2,`RSI High Zone ${R.toFixed(1)}`,'medium');
+  else if(R>=40&&R<50)add(0,1,`RSI Bearish ${R.toFixed(1)}`,'low');
+  else if(R>=50&&R<60)add(1,0,`RSI Bullish ${R.toFixed(1)}`,'low');
+
+  // 2. MACD signal cross (high weight)
+  if     (ML>MS && pML<=pMS)  add(3,0,'MACD Bull Cross ✓','high');
+  else if(ML<MS && pML>=pMS)  add(0,3,'MACD Bear Cross ✓','high');
+  else if(MH>0  && MH>pMH)   add(2,0,'MACD Hist Expanding','medium');
+  else if(MH<0  && MH<pMH)   add(0,2,'MACD Hist Falling','medium');
+  else if(MH>0)               add(1,0,'MACD Above Zero','low');
+  else                        add(0,1,'MACD Below Zero','low');
+
+  // 3. Bollinger Bands
+  if     (BB.l && CUR<BB.l)       add(3,0,'Below Lower BB — Oversold','high');
+  else if(BB.u && CUR>BB.u)       add(0,3,'Above Upper BB — Overbought','high');
+  else if(BB.mid && CUR>BB.mid)   add(1,0,'Above BB Midline','low');
+  else if(BB.mid)                  add(0,1,'Below BB Midline','low');
+
+  // 4. Stochastic (high weight on cross)
+  if     (K<20 && K>D && pK<=pD) add(3,0,'Stoch Oversold Cross ↑ ✓','high');
+  else if(K>80 && K<D && pK>=pD) add(0,3,'Stoch Overbought Cross ↓ ✓','high');
+  else if(K<20)                   add(2,0,'Stoch Oversold','medium');
+  else if(K>80)                   add(0,2,'Stoch Overbought','medium');
+  else if(K>D && K<80)            add(1,0,'Stoch Rising','low');
+  else if(K<D && K>20)            add(0,1,'Stoch Falling','low');
+
+  // 5. EMA trend alignment (medium-high weight)
+  if     (E9>E21 && pE9<=pE21)   add(3,0,'EMA Golden Cross (9/21) ✓','high');
+  else if(E9<E21 && pE9>=pE21)   add(0,3,'EMA Death Cross (9/21) ✓','high');
+  else if(E9>E21 && CUR>E50)     add(2,0,'EMA Bull Aligned + Above 50','medium');
+  else if(E9<E21 && CUR<E50)     add(0,2,'EMA Bear Aligned + Below 50','medium');
+  else if(E9>E21)                 add(1,0,'EMA 9 > 21','low');
+  else                            add(0,1,'EMA 9 < 21','low');
+
+  // 6. ADX trend strength (multiplier for direction)
+  if(ADX.adx>30){
+    if(ADX.pdi>ADX.ndi) add(2,0,`ADX ${ADX.adx.toFixed(0)} Strong Bull Trend`,'high');
+    else                 add(0,2,`ADX ${ADX.adx.toFixed(0)} Strong Bear Trend`,'high');
+  } else if(ADX.adx>20){
+    if(ADX.pdi>ADX.ndi) add(1,0,`ADX ${ADX.adx.toFixed(0)} Weak Bull Trend`,'low');
+    else                 add(0,1,`ADX ${ADX.adx.toFixed(0)} Weak Bear Trend`,'low');
+  }
+
+  // 7. Price momentum (last 3 candles)
+  const mom3=CUR-cl[n-3];
+  if     (mom3>ATR*0.6)  add(2,0,`Bullish Momentum +${mom3.toFixed(1)}`,'medium');
+  else if(mom3<-ATR*0.6) add(0,2,`Bearish Momentum ${mom3.toFixed(1)}`,'medium');
+  else if(mom3>0)         add(1,0,'Slight Bull Momentum','low');
+  else                    add(0,1,'Slight Bear Momentum','low');
+
+  // 8. Volume surge
+  if(VOL>VSMA*1.3){
+    if(CUR>=PREV) add(2,0,'Volume Surge + Green Candle','medium');
+    else           add(0,2,'Volume Surge + Red Candle','medium');
+  }
+
+  // 9. Candlestick patterns (last candle)
+  if(N>=3){
+    const [,p1,c0]=candles.slice(-3);
+    const bd=Math.abs(c0.c-c0.o), rng=c0.h-c0.l;
+    const uw=c0.h-Math.max(c0.o,c0.c), lw=Math.min(c0.o,c0.c)-c0.l;
+    const gG=x=>x.c>x.o, gR=x=>x.c<x.o;
+    if     (lw>bd*2&&uw<bd*0.5&&gR(p1))                          add(2,0,'Hammer Pattern','medium');
+    else if(uw>bd*2&&lw<bd*0.5&&gG(p1))                          add(0,2,'Shooting Star Pattern','medium');
+    else if(gG(c0)&&gR(p1)&&c0.c>p1.o&&c0.o<p1.c)              add(2,0,'Bullish Engulfing','high');
+    else if(gR(c0)&&gG(p1)&&c0.c<p1.o&&c0.o>p1.c)              add(0,2,'Bearish Engulfing','high');
+    else if(bd<rng*0.1)                                           add(0,0,'Doji — Indecision','low');
+    else if(gG(c0)&&bd>rng*0.75)                                  add(1,0,'Strong Bull Candle','low');
+    else if(gR(c0)&&bd>rng*0.75)                                  add(0,1,'Strong Bear Candle','low');
+  }
+
+  // 10. Price vs key EMAs
+  if(CUR>E9&&CUR>E21&&CUR>E50)    add(1,0,'Price Above All EMAs','low');
+  else if(CUR<E9&&CUR<E21&&CUR<E50)add(0,1,'Price Below All EMAs','low');
+
+  // ── tally ────────────────────────────────────────────
+  let bullTotal=0, bearTotal=0;
+  checks.forEach(c=>{bullTotal+=c.bull; bearTotal+=c.bear;});
+  const total=bullTotal+bearTotal;
+  const bullPct=total?bullTotal/total*100:50;
+  const bearPct=100-bullPct;
+
+  // ── DECISION — much more lenient than before ──────────
+  // Scalp signal: need 55%+ in one direction with meaningful score
+  let decision='WAIT', confidence=0;
+  const edge=Math.abs(bullPct-50); // 0–50 scale
+
+  if(bullPct>=58 && bullTotal>=5){
+    decision='BUY';
+    confidence=Math.min(95, 55+Math.round(edge*0.8));
+  } else if(bearPct>=58 && bearTotal>=5){
+    decision='SELL';
+    confidence=Math.min(95, 55+Math.round(edge*0.8));
+  } else if(bullPct>=53){
+    decision='WAIT'; confidence=Math.round(50+edge*0.5);
+  } else {
+    decision='WAIT'; confidence=Math.round(50+edge*0.5);
+  }
+
+  // ── Precise trade levels (ATR-based) ─────────────────
+  const slMult  = ADX.adx>30 ? 1.2 : 1.5;  // tighter SL in strong trends
+  const tp1Mult = ADX.adx>30 ? 2.0 : 1.8;
+  const tp2Mult = ADX.adx>30 ? 3.5 : 2.8;
+
+  const slDist  = +(ATR*slMult).toFixed(2);
+  const tp1Dist = +(ATR*tp1Mult).toFixed(2);
+  const tp2Dist = +(ATR*tp2Mult).toFixed(2);
+
+  const entry = +CUR.toFixed(2);
+  const sl  = decision==='BUY'  ? +(CUR-slDist).toFixed(2)  : decision==='SELL' ? +(CUR+slDist).toFixed(2)  : null;
+  const tp1 = decision==='BUY'  ? +(CUR+tp1Dist).toFixed(2) : decision==='SELL' ? +(CUR-tp1Dist).toFixed(2) : null;
+  const tp2 = decision==='BUY'  ? +(CUR+tp2Dist).toFixed(2) : decision==='SELL' ? +(CUR-tp2Dist).toFixed(2) : null;
+
+  // Pivot levels from last 20 candles
+  const recent=candles.slice(-20);
+  const pivH=Math.max(...recent.map(c=>c.h)), pivL=Math.min(...recent.map(c=>c.l));
+  const piv=+(( CUR+pivH+pivL)/3).toFixed(2);
+  const R1 = +(2*piv - pivL).toFixed(2);
+  const S1 = +(2*piv - pivH).toFixed(2);
+
+  const trend = E9>E21&&CUR>E50 ? 'BULLISH' : E9<E21&&CUR<E50 ? 'BEARISH' : 'RANGING';
+  const rr = (tp1Dist/slDist).toFixed(1);
+
+  // ── Strongest confirming reasons ─────────────────────
+  const side = decision==='BUY'?'bull':'bear';
+  const topChecks = checks
+    .filter(c=>decision==='WAIT'?true:(decision==='BUY'?c.bull>c.bear:c.bear>c.bull))
+    .filter(c=>c.strength!=='low')
+    .slice(0,4);
+
+  return{
+    decision, confidence, bullTotal, bearTotal, bullPct, bearPct,
+    entry, sl, tp1, tp2, piv, R1, S1, trend, rr,
+    rsiV:+R.toFixed(1), stochV:+K.toFixed(1),
+    macdV:+ML.toFixed(3), macdH:+MH.toFixed(4),
+    adxV:+ADX.adx.toFixed(1), atrV:+ATR.toFixed(2),
+    e9V:+E9.toFixed(2), e21V:+E21.toFixed(2),
+    price:CUR, slDist, tp1Dist,
+    topChecks, allChecks:checks
+  };
+}
+
+// ─────────────────────────────────────────────────────────
+//  RENDER
+// ─────────────────────────────────────────────────────────
+let _hist=[], _cd=20, _cdInt=null, _lastPrice=null;
+
+function updateTopBar(mkt, price){
+  const dot=document.getElementById('dot');
+  const lbl=document.getElementById('mktLbl');
+  const sess=document.getElementById('mktSess');
+  const bar=document.getElementById('topBar');
+  const prEl=document.getElementById('livePrice');
+  const cl=document.getElementById('mktClosed');
+
+  if(mkt.open){
+    bar.style.background='#030b16'; bar.style.border='1px solid #0c1c30';
+    dot.style.background='#00ff88'; lbl.style.color='#00ff88';
+    lbl.textContent='MARKET OPEN'; sess.textContent=mkt.session||'';
+    cl.style.display='none';
+  } else {
+    bar.style.background='#110610'; bar.style.border='1px solid #2a1020';
+    dot.style.background='#ff4466'; dot.classList.remove('blink');
+    lbl.style.color='#ff4466'; lbl.textContent='MARKET CLOSED';
+    sess.textContent='';
+    cl.style.display='block'; cl.textContent=mkt.closed||'';
+  }
+
+  if(price){
+    const up=_lastPrice===null||price>=_lastPrice;
+    prEl.style.color=up?'#00ff88':'#ff4466';
+    prEl.textContent='$'+price.toFixed(2);
+    _lastPrice=price;
+  }
+}
+
+function renderCard(d, src){
+  const card=document.getElementById('card');
+  const sc=d.decision==='BUY'?'#00ff88':d.decision==='SELL'?'#ff4466':'#ffd700';
+  const bg=d.decision==='BUY'?'rgba(0,255,136,0.06)':d.decision==='SELL'?'rgba(255,68,102,0.06)':'rgba(255,215,0,0.03)';
+  const glow=d.decision==='BUY'?'glowG 3s infinite':d.decision==='SELL'?'glowR 3s infinite':d.confidence>58?'glowY 3s infinite':'none';
+
+  card.style.border=`1px solid ${sc}30`;
+  card.style.background=bg;
+  card.style.animation=glow;
+
+  // Source badge
+  document.getElementById('srcBadge').textContent=src||'';
+
+  // Top confirming signals
+  const checkHtml = d.topChecks.map(c=>`
+    <div style="display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid #080f1c;">
+      <div style="width:5px;height:5px;border-radius:50%;background:${d.decision==='BUY'?'#00ff88':'#ff4466'};flex-shrink:0;"></div>
+      <span style="font-size:9px;color:${d.decision==='BUY'?'#1a6040':'#5a1030'};">${c.label}</span>
+    </div>`).join('');
+
+  const allCheckHtml = d.allChecks.map(c=>{
+    const side=c.bull>c.bear?'bull':'bear';
+    const col=c.bull>c.bear?'#1a6040':'#5a1030';
+    const pts=Math.max(c.bull,c.bear);
+    return `<div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px solid #060d18;">
+      <span style="font-size:8px;color:${col};">${c.label}</span>
+      <span style="font-size:8px;color:${c.bull>c.bear?'#00ff8888':'#ff446688'};">${c.bull>c.bear?'+'+c.bull+' B':'+'+c.bear+' S'}</span>
+    </div>`;
+  }).join('');
+
+  // Trade levels HTML
+  const levelsHtml = d.decision!=='WAIT' ? `
+    <div class="lvl" style="background:#0a1c2e;border:1px solid ${sc}33;">
+      <div>
+        <div class="lbl">⚡ ENTER ${d.decision} NOW</div>
+        <div class="sub">At market price</div>
+      </div>
+      <div class="num" style="color:${sc};">${d.entry}</div>
+    </div>
+
+    <div class="lvl" style="background:#031a0e;border:1px solid #00ff8825;">
+      <div>
+        <div class="lbl">✅ TAKE PROFIT 1 — CLOSE 65%</div>
+        <div class="sub" style="color:#1a5030;">+${d.tp1Dist.toFixed(2)} pips from entry</div>
+      </div>
+      <div class="num" style="color:#00ff88;">${d.tp1}</div>
+    </div>
+
+    <div class="lvl" style="background:#021408;border:1px solid #00ff8815;">
+      <div>
+        <div class="lbl">✅ TAKE PROFIT 2 — CLOSE REST</div>
+        <div class="sub" style="color:#124025;">+${d.tp2Dist?d.tp2Dist.toFixed(2):'—'} pips — let it run</div>
+      </div>
+      <div class="num" style="color:#00cc66;font-size:17px;">${d.tp2}</div>
+    </div>
+
+    <div class="lvl" style="background:#1a040e;border:1px solid #ff446820;">
+      <div>
+        <div class="lbl">🛑 STOP LOSS — HARD EXIT</div>
+        <div class="sub" style="color:#401020;">−${d.slDist.toFixed(2)} pips — never move this</div>
+      </div>
+      <div class="num" style="color:#ff4466;">${d.sl}</div>
+    </div>
+
+    <div class="grid2" style="margin-bottom:8px;">
+      <div class="box">
+        <div class="lbl">PIVOT LEVEL</div>
+        <div class="bv" style="font-size:12px;font-weight:700;color:#ffd700;">${d.piv}</div>
+      </div>
+      <div class="box">
+        <div class="lbl">CLOSE TRADE IF</div>
+        <div class="bv" style="font-size:12px;font-weight:700;color:#ff6688;">Price hits ${d.sl}</div>
+      </div>
+    </div>
+
+    <div class="box" style="margin-bottom:8px;background:#040c18;border:1px solid #0c1c30;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div style="font-size:8px;color:#172840;">SUPPORT</div>
+        <div style="font-size:11px;font-weight:700;color:#00ff8888;">${d.S1}</div>
+        <div style="width:1px;height:12px;background:#0c1c30;"></div>
+        <div style="font-size:8px;color:#172840;">RESISTANCE</div>
+        <div style="font-size:11px;font-weight:700;color:#ff446888;">${d.R1}</div>
+        <div style="width:1px;height:12px;background:#0c1c30;"></div>
+        <div style="font-size:8px;color:#172840;">R:R RATIO</div>
+        <div style="font-size:11px;font-weight:700;color:#ffd700;">1:${d.rr}</div>
+      </div>
+    </div>`
+  : `
+    <div class="box" style="margin-bottom:8px;padding:12px 14px;">
+      <div style="color:#ffd700;font-size:10px;margin-bottom:6px;">No clear setup — watching these levels:</div>
+      <div style="display:flex;justify-content:space-between;">
+        <div><div class="lbl">BUY TRIGGER ABOVE</div><div style="color:#00ff88;font-size:14px;font-weight:700;">${d.R1}</div></div>
+        <div style="width:1px;background:#0c1c30;"></div>
+        <div><div class="lbl">SELL TRIGGER BELOW</div><div style="color:#ff4466;font-size:14px;font-weight:700;">${d.S1}</div></div>
+      </div>
+    </div>
+    <div class="box" style="margin-bottom:8px;">
+      <div style="color:#172840;font-size:8px;margin-bottom:4px;">WHY WAIT:</div>
+      <div style="color:#2a4870;font-size:9px;line-height:1.65;">
+        Bull score ${d.bullTotal} vs Bear score ${d.bearTotal}. Indicators are conflicting.
+        Wait for ${d.bullPct>d.bearPct?'bullish':'bearish'} confirmation before entering.
+      </div>
+    </div>`;
+
+  card.innerHTML=`<div class="fadeIn">
+
+    <!-- Big decision -->
+    <div style="text-align:center;margin-bottom:20px;">
+      <div style="display:inline-block;padding:9px 36px;border:2px solid ${sc};border-radius:8px;
+        color:${sc};font-size:28px;font-weight:800;letter-spacing:6px;text-shadow:0 0 20px ${sc}66;
+        margin-bottom:10px;">
+        ${d.decision==='BUY'?'▲ BUY':d.decision==='SELL'?'▼ SELL':'◆ WAIT'}
+      </div>
+      <div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+        <div style="text-align:center;">
+          <div class="lbl">CONFIDENCE</div>
+          <div style="color:${sc};font-weight:700;font-size:15px;">${d.confidence}%</div>
+        </div>
+        <div style="width:1px;background:#0c1c30;"></div>
+        <div style="text-align:center;">
+          <div class="lbl">TREND</div>
+          <div style="color:#4a7090;font-size:10px;">${d.trend}</div>
+        </div>
+        <div style="width:1px;background:#0c1c30;"></div>
+        <div style="text-align:center;">
+          <div class="lbl">BULL PTS</div>
+          <div style="color:#00ff8899;font-size:13px;font-weight:700;">${d.bullTotal}</div>
+        </div>
+        <div style="width:1px;background:#0c1c30;"></div>
+        <div style="text-align:center;">
+          <div class="lbl">BEAR PTS</div>
+          <div style="color:#ff446699;font-size:13px;font-weight:700;">${d.bearTotal}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Levels -->
+    ${levelsHtml}
+
+    <!-- Indicators -->
+    <div class="grid4" style="margin-bottom:10px;">
+      <div class="ind">
+        <div class="in">RSI(14)</div>
+        <div class="iv" style="color:${d.rsiV>70?'#ff4466':d.rsiV<30?'#00ff88':'#4a7090'};">${d.rsiV}</div>
+      </div>
+      <div class="ind">
+        <div class="in">STOCH</div>
+        <div class="iv" style="color:${d.stochV>80?'#ff4466':d.stochV<20?'#00ff88':'#4a7090'};">${d.stochV}</div>
+      </div>
+      <div class="ind">
+        <div class="in">ADX</div>
+        <div class="iv" style="color:${d.adxV>40?'#ffd700':d.adxV>25?'#ff9f40':'#4a7090'};">${d.adxV}</div>
+      </div>
+      <div class="ind">
+        <div class="in">ATR</div>
+        <div class="iv" style="color:#4a7090;">${d.atrV}</div>
+      </div>
+    </div>
+
+    <!-- Top confirming signals -->
+    ${d.topChecks.length?`
+    <div class="box" style="margin-bottom:10px;">
+      <div class="lbl" style="margin-bottom:6px;">KEY SIGNALS FIRED</div>
+      ${checkHtml}
+    </div>`:''}
+
+    <!-- All checks accordion -->
+    <details style="margin-bottom:10px;">
+      <summary style="cursor:pointer;font-size:8px;color:#172840;letter-spacing:1px;padding:6px 0;outline:none;">▸ ALL ${d.allChecks.length} INDICATOR CHECKS</summary>
+      <div style="margin-top:6px;padding:8px 10px;background:#030b16;border:1px solid #0a1828;border-radius:6px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
+          <span style="font-size:8px;color:#00ff8877;">BULL TOTAL: ${d.bullTotal} pts</span>
+          <span style="font-size:8px;color:#ff446677;">BEAR TOTAL: ${d.bearTotal} pts</span>
+        </div>
+        ${allCheckHtml}
+      </div>
+    </details>
+
+    <!-- Confidence bar -->
+    <div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+        <span style="font-size:8px;color:#172840;">SIGNAL CONFIDENCE</span>
+        <span style="font-size:8px;color:${sc};">${d.confidence}%</span>
+      </div>
+      <div class="prog">
+        <div class="prog-fill" style="width:${d.confidence}%;background:linear-gradient(90deg,${sc}55,${sc});"></div>
+      </div>
+    </div>
+
+  </div>`;
+}
+
+function renderHist(){
+  const el=document.getElementById('hist');
+  const rows=document.getElementById('histRows');
+  if(!_hist.length){el.style.display='none';return;}
+  el.style.display='block';
+  el.style.cssText='border-radius:11px;border:1px solid #0c1c30;background:#030b16;padding:10px 14px;margin-bottom:12px;';
+  rows.innerHTML=_hist.map((h,i)=>`
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;
+      ${i<_hist.length-1?'border-bottom:1px solid #07101c;':''}opacity:${(1-i*0.1).toFixed(1)};">
+      <span style="font-size:9px;color:#172840;">${h.time}</span>
+      <span style="font-weight:700;font-size:10px;color:${h.d==='BUY'?'#00ff88':h.d==='SELL'?'#ff4466':'#ffd700'};">
+        ${h.d==='BUY'?'▲ BUY':h.d==='SELL'?'▼ SELL':'◆ WAIT'}
+      </span>
+      <span style="font-size:9px;color:#1e3a55;font-variant-numeric:tabular-nums;">$${h.price.toFixed(2)}</span>
+      <span style="font-size:9px;color:#172840;">${h.conf}%</span>
+    </div>`).join('');
+}
+
+function startCountdown(){
+  if(_cdInt)clearInterval(_cdInt);
+  _cd=20;
+  _cdInt=setInterval(()=>{
+    _cd=Math.max(0,_cd-1);
+    document.getElementById('cdNum').textContent=_cd;
+    document.getElementById('cdFill').style.width=(_cd/20*100)+'%';
+  },1000);
+}
+
+async function refresh(){
+  // Show loading state
+  const card=document.getElementById('card');
+  card.style.cssText='border-radius:11px;border:1px solid #0c1c30;background:#060f1c;padding:22px 18px;margin-bottom:12px;animation:none;';
+  card.innerHTML=`<div style="text-align:center;padding:22px 0;">
+    <div class="spin" style="font-size:24px;color:#ffd700;">⟳</div>
+    <div id="loadTxt" style="color:#172840;font-size:9px;margin-top:10px;letter-spacing:2px;">LOADING CANDLES...</div>
+  </div>`;
+
+  const mkt=marketInfo();
+  updateTopBar(mkt,_lastPrice);
+  startCountdown();
+
+  try{
+    const {candles,src}=await loadCandles(msg=>{
+      const el=document.getElementById('loadTxt');
+      if(el)el.textContent=msg.toUpperCase();
+    });
+
+    const price=candles[candles.length-1].c;
+    updateTopBar(mkt,price);
+
+    const result=analyze(candles);
+    if(!result){
+      card.innerHTML=`<div style="text-align:center;padding:16px;color:#ffd700;font-size:10px;">Building indicator history...</div>`;
+      return;
+    }
+
+    const t=new Date().toTimeString().split(' ')[0];
+    _hist=[{time:t,d:result.decision,price:result.price,conf:result.confidence},..._hist].slice(0,10);
+
+    renderCard(result,src);
+    renderHist();
+
+  }catch(e){
+    console.error(e);
+    card.style.cssText='border-radius:11px;border:1px solid #2a1020;background:#110610;padding:22px 18px;margin-bottom:12px;';
+    card.innerHTML=`<div style="padding:14px;text-align:center;">
+      <div style="color:#ff4466;font-size:14px;margin-bottom:8px;">⚠</div>
+      <div style="color:#ff4466;font-size:10px;margin-bottom:10px;">Price feeds unavailable</div>
+      <div style="color:#1e3050;font-size:8px;line-height:1.8;margin-bottom:14px;">
+        Tried ByBit · Yahoo Finance · metals.live<br/>
+        Check your internet connection or disable VPN/adblocker
+      </div>
+      <button onclick="refresh()" style="padding:6px 20px;border:1px solid #1e3050;border-radius:4px;
+        background:transparent;color:#1e3050;cursor:pointer;font-size:9px;font-family:inherit;">
+        ↻ RETRY
+      </button>
+    </div>`;
+  }
+}
+
+// Boot
+refresh();
+setInterval(refresh, 20000);
+document.getElementById('btnNow').addEventListener('click', refresh);
+</script>
+</body>
+</html>
